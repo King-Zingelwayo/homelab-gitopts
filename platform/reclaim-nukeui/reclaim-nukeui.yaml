@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reclaim-aws-nukeui
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: reclaim-aws-nukeui
+  template:
+    metadata:
+      labels:
+        app: reclaim-aws-nukeui
+    spec:
+      containers:
+        - name: reclaim-aws-nukeui
+          image: indlovucloud/reclaim-aws-nukeui:latest
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: AWS_REGION
+              value: eu-west-1
+            - name: AWS_SHARED_CREDENTIALS_FILE
+              value: /home/nonroot/.aws/credentials
+            - name: AWS_CONFIG_FILE
+              value: /home/nonroot/.aws/config
+          volumeMounts:
+            - name: aws-config
+              mountPath: /home/nonroot/.aws
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 25m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: aws-config
+          secret:
+            secretName: reclaim-aws-nukeui-aws
+            defaultMode: 0444
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: reclaim-aws-nukeui
+spec:
+  selector:
+    app: reclaim-aws-nukeui
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: reclaim-aws-nukeui
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: reclaim-nuke.lab
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: reclaim-aws-nukeui
+                port:
+                  number: 80
