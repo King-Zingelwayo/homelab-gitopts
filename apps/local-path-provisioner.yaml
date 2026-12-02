@@ -6,9 +6,9 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://charts.containeroo.charts
+    repoURL: https://charts.containeroo.ch
     chart: local-path-provisioner
-    targetRevision: "*"
+    targetRevision: "0.0.38"
     helm:
       values: |
         storageClass:

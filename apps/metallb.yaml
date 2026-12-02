@@ -10,7 +10,7 @@ spec:
   source:
     repoURL: https://metallb.github.io/metallb
     chart: metallb
-    targetRevision: "*"
+    targetRevision: "0.16.2"
     helm:
       values: |
         controller:
