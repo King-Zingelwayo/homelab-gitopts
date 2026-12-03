@@ -1,0 +1,87 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: territory-web
+data:
+  index.html: |
+    <!doctype html>
+    <html lang="en">
+    <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kubernetes Territory</title>
+    <style>:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;background:#07111f;color:#e7f8ff}.shell{max-width:1100px;margin:auto;padding:28px}.top{display:flex;justify-content:space-between;align-items:center}.back{color:#9bb9c6;text-decoration:none}.brand{color:#67e8f9;text-transform:uppercase;letter-spacing:.16em;font-size:12px}.layout{display:grid;grid-template-columns:220px 1fr 220px;gap:16px;margin-top:24px}.panel,.cluster{border:1px solid #1b4052;border-radius:16px;background:#091827}.panel{padding:16px}.cluster{padding:18px;min-height:520px}.nodes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.node{position:relative;min-height:145px;border:1px solid #264c5b;border-radius:12px;padding:12px;background:#0c2030;cursor:pointer}.node.owned{border-color:#67e8f9;box-shadow:inset 0 0 24px #22d3ee18}.node.enemy{border-color:#fb7185;box-shadow:inset 0 0 24px #fb718518}.node-name{font-size:12px;color:#9bb9c6}.pods{display:flex;flex-wrap:wrap;gap:5px;margin-top:18px}.pod{width:24px;height:24px;border-radius:6px;background:#67e8f9;box-shadow:0 0 12px #67e8f955}.pod.bad{background:#fb7185}.stat{display:flex;justify-content:space-between;border-bottom:1px solid #17394a;padding:10px 0}.stat b{color:#67e8f9}.btn{width:100%;margin-top:8px;border:1px solid #67e8f955;background:#103348;color:#e7f8ff;border-radius:9px;padding:10px;font-weight:800;cursor:pointer}.btn.primary{background:#67e8f9;color:#07111f}.log{height:300px;overflow:auto;font:12px/1.7 ui-monospace,SFMono-Regular,monospace;color:#9bb9c6}.good{color:#67e8f9}.warn{color:#fbbf24}.danger{color:#fb7185}@media(max-width:900px){.layout{grid-template-columns:1fr}.nodes{grid-template-columns:repeat(2,1fr)}}@media(max-width:520px){.shell{padding:16px}.nodes{grid-template-columns:1fr}.panel{min-height:auto}}</style>
+    </head><body><div class="shell"><div class="top"><a class="back" href="/">← Engineer Arcade</a><div class="brand">Kubernetes Territory</div></div>
+    <div class="layout"><aside class="panel"><h3>Cluster</h3><div class="stat"><span>Territory</span><b id="territory">0%</b></div><div class="stat"><span>Resources</span><b id="resources">100</b></div><div class="stat"><span>Pods</span><b id="pods">0</b></div><div class="stat"><span>Uptime</span><b id="uptime">0m</b></div><button class="btn primary" id="deploy">Deploy pod</button><button class="btn" id="heal">Scale up</button><button class="btn" id="reset">Reset simulation</button></aside>
+    <main class="cluster"><h2>homelab-cluster</h2><div class="nodes" id="nodes"></div></main>
+    <aside class="panel"><h3>Events</h3><div class="log" id="log"></div></aside></div></div>
+    <script>
+      const names=['cp-1','worker-1','worker-2','worker-3','worker-4','worker-5'];let nodes,resources,pods,seconds,selected=1,timer;
+      function init(){nodes=names.map((name,i)=>({name,owner:i===1?'player':'neutral',pods:[]}));resources=100;pods=0;seconds=0;render();log('Cluster simulation ready','good');}
+      function render(){const el=document.getElementById('nodes');el.innerHTML='';nodes.forEach((n,i)=>{const d=document.createElement('div');d.className='node '+(n.owner==='player'?'owned':n.owner==='enemy'?'enemy':'');d.innerHTML='<div class="node-name">'+n.name+'</div><div class="pods">'+n.pods.map(p=>'<span class="pod '+(p?'':'bad')+'"></span>').join('')+'</div>';d.onclick=()=>{selected=i;log('Selected '+n.name,'good')};el.appendChild(d)});const territory=Math.round(nodes.filter(n=>n.owner==='player').length/nodes.length*100);document.getElementById('territory').textContent=territory+'%';document.getElementById('resources').textContent=resources;document.getElementById('pods').textContent=pods;document.getElementById('uptime').textContent=Math.floor(seconds/60)+'m '+seconds%60+'s'}
+      function log(text,type=''){const l=document.getElementById('log');l.innerHTML='<div class="'+type+'">'+new Date().toLocaleTimeString()+' '+text+'</div>'+l.innerHTML}
+      deploy.onclick=()=>{if(resources<10){log('Insufficient resources','danger');return}const n=nodes[selected];n.owner='player';n.pods.push(true);resources-=10;pods++;log('Pod scheduled on '+n.name,'good');render()};
+      heal.onclick=()=>{if(resources<15){log('Insufficient resources','danger');return}const bad=nodes.find(n=>n.owner==='player'&&n.pods.length);if(!bad){log('No player workload to scale','warn');return}bad.pods.push(true);resources-=15;pods++;log('Scaled '+bad.name+' workload','good');render()};
+      reset.onclick=()=>{clearInterval(timer);init();timer=setInterval(tick,1000)};
+      function tick(){seconds++;if(seconds%12===0){const neutral=nodes.find(n=>n.owner==='neutral');if(neutral){neutral.owner='enemy';neutral.pods=[true];log(neutral.name+' claimed by an incident','danger')}}if(seconds%8===0){resources=Math.min(100,resources+5)}render()}
+      init();timer=setInterval(tick,1000);
+    </script></body></html>
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: territory}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: territory}}
+  template:
+    metadata: {labels: {app: territory}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: nginx
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          ports: [{name: http, containerPort: 8080}]
+          resources:
+            requests: {cpu: 5m, memory: 16Mi, ephemeral-storage: 64Mi}
+            limits: {memory: 32Mi, ephemeral-storage: 64Mi}
+          readinessProbe: {httpGet: {path: /, port: http}, initialDelaySeconds: 2, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /, port: http}, initialDelaySeconds: 10, periodSeconds: 10}
+          volumeMounts: [{name: web, mountPath: /usr/share/nginx/html, readOnly: true}]
+      volumes:
+        - name: web
+          configMap: {name: territory-web-complete}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: territory}
+spec:
+  selector: {app: territory}
+  ports: [{name: http, port: 8080, targetPort: http}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: territory
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: demo-strip-territory@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: games.essaempire.co.za
+      http:
+        paths:
+          - path: /territory
+            pathType: Prefix
+            backend:
+              service: {name: territory, port: {number: 8080}}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: strip-territory
+spec:
+  stripPrefix:
+    prefixes:
+      - /territory

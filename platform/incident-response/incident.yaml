@@ -1,0 +1,78 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: incident-web
+data:
+  index.html: |
+    <!doctype html>
+    <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Incident Response</title>
+    <style>:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;background:#07111f;color:#e7f8ff}.shell{max-width:1000px;margin:auto;padding:28px}.top{display:flex;justify-content:space-between}.back{color:#9bb9c6;text-decoration:none}.brand{color:#67e8f9;text-transform:uppercase;letter-spacing:.16em;font-size:12px}.layout{display:grid;grid-template-columns:1fr 300px;gap:16px;margin-top:24px}.panel{border:1px solid #1b4052;border-radius:16px;background:#091827;padding:20px}.terminal{min-height:420px;font:13px/1.8 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap}.red{color:#fb7185}.green{color:#67e8f9}.amber{color:#fbbf24}.actions{display:grid;gap:8px}.actions button{border:1px solid #264c5b;border-radius:9px;background:#0c2030;color:#e7f8ff;padding:12px;text-align:left;cursor:pointer}.actions button:hover{border-color:#67e8f9}.score{font-size:36px;font-weight:900;color:#67e8f9}@media(max-width:780px){.layout{grid-template-columns:1fr}}</style></head>
+    <body><div class="shell"><div class="top"><a class="back" href="/">← Engineer Arcade</a><div class="brand">Incident Response</div></div><div class="layout"><main class="panel"><h2>SEV-2 // checkout-api</h2><div class="terminal" id="terminal"></div></main><aside class="panel"><h3>Runbook</h3><div class="score" id="score">100</div><div class="actions"><button data-action="logs">kubectl logs checkout-api</button><button data-action="dns">dig checkout.database.svc</button><button data-action="rollback">kubectl rollout undo deployment</button><button data-action="restart">kubectl rollout restart deployment</button><button data-action="scale">kubectl scale deployment --replicas=5</button></div></aside></div></div>
+    <script>
+      const term=document.getElementById('terminal'),score=document.getElementById('score');let points=100,solved=false;
+      term.innerHTML='<span class="red">ALERT</span> checkout-api availability dropped below 95%\n\nSymptom: 3 pods Running, 2 pods CrashLoopBackOff\nMetric: error=database connection refused\nRecent change: database replica moved\n';
+      const answers={logs:'<span class="amber">kubectl logs</span>\ncheckout-api: dial tcp database.prod.svc:5432: connection refused\nCause evidence points to DNS or service endpoint configuration.',dns:'<span class="green">dig database.prod.svc</span>\n;; ANSWER: database.prod.svc.cluster.local 10.96.42.18\nService endpoint exists, but database readiness is failing.',rollback:'<span class="red">rollout undo</span>\nApplication config restored, but the database incident remains. No score penalty: rollback is safe evidence gathering.',restart:'<span class="red">rollout restart</span>\nPods restarted repeatedly. The CrashLoop continues. -15 points.',scale:'<span class="green">scale deployment</span>\nThis is not the root-cause fix. The incident is resolved only after restoring the database replica. +5, but database remains down.'};
+      document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>{const a=b.dataset.action;if(a==='dns'||a==='logs')points-=3;else if(a==='restart')points-=15;else if(a==='rollback')points-=5;else points-=10;score.textContent=points;term.innerHTML+='<br><br>'+answers[a];if(a==='dns'||a==='logs'){setTimeout(()=>{term.innerHTML+='<br><br><span class="green">INCIDENT RESOLVED</span>\nRestored database replica; service endpoints recovered.\nPostmortem: verify DNS, endpoints, and readiness before scaling.';solved=true;b.disabled=true},500)}});
+    </script></body></html>
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: incident-response}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: incident-response}}
+  template:
+    metadata: {labels: {app: incident-response}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: nginx
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          ports: [{name: http, containerPort: 8080}]
+          resources:
+            requests: {cpu: 5m, memory: 16Mi, ephemeral-storage: 64Mi}
+            limits: {memory: 32Mi, ephemeral-storage: 64Mi}
+          readinessProbe: {httpGet: {path: /, port: http}, initialDelaySeconds: 2, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /, port: http}, initialDelaySeconds: 10, periodSeconds: 10}
+          volumeMounts: [{name: web, mountPath: /usr/share/nginx/html, readOnly: true}]
+      volumes:
+        - name: web
+          configMap: {name: incident-web-complete}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: incident-response}
+spec:
+  selector: {app: incident-response}
+  ports: [{name: http, port: 8080, targetPort: http}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: incident-response
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: demo-strip-incident@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: games.essaempire.co.za
+      http:
+        paths:
+          - path: /incident-response
+            pathType: Prefix
+            backend:
+              service: {name: incident-response, port: {number: 8080}}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: strip-incident
+spec:
+  stripPrefix:
+    prefixes:
+      - /incident-response

@@ -1,0 +1,100 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gitops-heist-web
+data:
+  index.html: |
+    <!doctype html>
+    <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GitOps Heist</title>
+    <style>:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,sans-serif}*{box-sizing:border-box}body{margin:0;background:#07111f;color:#e7f8ff}.shell{max-width:1100px;margin:auto;padding:28px}.top{display:flex;justify-content:space-between}.back{color:#9bb9c6;text-decoration:none}.brand{color:#67e8f9;text-transform:uppercase;letter-spacing:.16em;font-size:12px}.layout{display:grid;grid-template-columns:1fr 320px;gap:16px;margin-top:24px}.panel{border:1px solid #1b4052;border-radius:16px;background:#091827;padding:20px}.diff{font:12px/1.8 ui-monospace,SFMono-Regular,monospace;white-space:pre-wrap}.minus{color:#fb7185}.plus{color:#67e8f9}.status{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #17394a}.status b{color:#fb7185}.actions{display:grid;gap:8px;margin-top:16px}.actions button{border:1px solid #264c5b;border-radius:9px;background:#0c2030;color:#e7f8ff;padding:12px;text-align:left;cursor:pointer}.actions button:hover{border-color:#67e8f9}.result{margin-top:14px;min-height:50px;color:#9bb9c6}@media(max-width:780px){.layout{grid-template-columns:1fr}}</style></head>
+    <body><div class="shell"><div class="top"><a class="back" href="/">← Engineer Arcade</a><div class="brand">GitOps Heist</div></div><div class="layout"><main class="panel"><h2>Argo CD / production / drift detected</h2><div class="diff">apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: checkout-api
+      spec:
+        replicas: 3
+        template:
+          spec:
+            containers:
+              - name: checkout-api
+                <span class="minus">- image: checkout-api:rc-unstable</span>
+                <span class="plus">+ image: checkout-api:v2.4.1</span>
+                <span class="minus">- replicas: 1</span>
+                <span class="plus">+ replicas: 3</span></div></main><aside class="panel"><h3>Mission</h3><div class="status"><span>Out of sync</span><b>1</b></div><div class="status"><span>Unknown change</span><b>2</b></div><div class="status"><span>Secrets</span><b>safe</b></div><div class="actions"><button data-choice="apply">kubectl apply live manifest</button><button data-choice="sync">Argo CD Sync</button><button data-choice="revert">git revert unauthorized commit</button><button data-choice="ignore">Ignore drift</button></div><div class="result" id="result"></div></aside></div></div>
+    <script>
+      const r = document.getElementById('result');
+      document.querySelectorAll('[data-choice]').forEach(button => {
+        button.onclick = () => {
+          const choice = button.dataset.choice;
+          r.innerHTML = choice === 'sync'
+            ? 'Heist prevented — live state reconciled to the Git desired state.'
+            : choice === 'revert'
+              ? 'Safe recovery — compare the commit history and let Argo CD reconcile.'
+              : choice === 'apply'
+                ? 'Live-only patch does not fix source drift. Argo CD may reintroduce the change.'
+                : 'Drift persists. The unauthorized change remains eligible to affect production.';
+        };
+      });
+    </script></body></html>
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: gitops-heist}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: gitops-heist}}
+  template:
+    metadata: {labels: {app: gitops-heist}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: nginx
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          ports: [{name: http, containerPort: 8080}]
+          resources:
+            requests: {cpu: 5m, memory: 16Mi, ephemeral-storage: 64Mi}
+            limits: {memory: 32Mi, ephemeral-storage: 64Mi}
+          readinessProbe: {httpGet: {path: /, port: http}, initialDelaySeconds: 2, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /, port: http}, initialDelaySeconds: 10, periodSeconds: 10}
+          volumeMounts: [{name: web, mountPath: /usr/share/nginx/html, readOnly: true}]
+      volumes:
+        - name: web
+          configMap: {name: gitops-heist-web-complete}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: gitops-heist}
+spec:
+  selector: {app: gitops-heist}
+  ports: [{name: http, port: 8080, targetPort: http}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gitops-heist
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: demo-strip-gitops-heist@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: games.essaempire.co.za
+      http:
+        paths:
+          - path: /gitops-heist
+            pathType: Prefix
+            backend:
+              service: {name: gitops-heist, port: {number: 8080}}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: strip-gitops-heist
+spec:
+  stripPrefix:
+    prefixes:
+      - /gitops-heist

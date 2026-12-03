@@ -15,6 +15,11 @@ bootstrap/
   root-app.yaml          # App-of-apps entry point
 apps/                    # Argo CD Application manifests
 platform/
+  arcade/                # Main Engineer Arcade portal
+  territory/             # Kubernetes Territory flagship game
+  snake/                 # Modernized Snake game
+  incident-response/     # Incident response simulation
+  gitops-heist/          # GitOps drift simulation
   metallb-config/        # MetalLB address pool and L2 advertisement
   podinfo/               # Podinfo Deployment, Service, and Ingress
   reclaim-nukeui/        # Reclaim AWS Nuke UI resources
@@ -35,6 +40,11 @@ Argo CD creates platform workloads in their own namespaces and applies changes w
 | Podinfo | This repository | `main` | `demo` |
 | MetalLB configuration | This repository | `main` | `metallb-system` |
 | Reclaim AWS Nuke UI | This repository | `main` | `reclaim-nuke` |
+| Engineer Arcade portal | This repository | `main` | `demo` |
+| Kubernetes Territory | This repository | `main` | `demo` |
+| Modern Snake | This repository | `main` | `demo` |
+| Incident Response | This repository | `main` | `demo` |
+| GitOps Heist | This repository | `main` | `demo` |
 
 Cilium is intentionally installed during the kubeadm bootstrap and is not currently managed by this repository.
 
@@ -54,6 +64,14 @@ For local DNS testing, resolve `podinfo.lab` and `reclaim-nuke.lab` to the Traef
 ```
 
 Replace `192.168.100.2XX` with the actual external IP reported for the Traefik Service.
+
+Public arcade routes:
+
+- Engineer Arcade: `https://games.essaempire.co.za/`
+- Kubernetes Territory: `https://games.essaempire.co.za/territory`
+- Modern Snake: `https://games.essaempire.co.za/snake`
+- Incident Response: `https://games.essaempire.co.za/incident-response`
+- GitOps Heist: `https://games.essaempire.co.za/gitops-heist`
 
 ## Deployment
 
