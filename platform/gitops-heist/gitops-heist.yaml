@@ -78,7 +78,7 @@ kind: Ingress
 metadata:
   name: gitops-heist
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: demo-strip-gitops-heist@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: games-strip-gitops-heist@kubernetescrd
 spec:
   ingressClassName: traefik
   rules:

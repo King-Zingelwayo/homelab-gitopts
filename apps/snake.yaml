@@ -11,7 +11,7 @@ spec:
     path: platform/snake
   destination:
     server: https://kubernetes.default.svc
-    namespace: demo
+    namespace: games
   syncPolicy:
     automated:
       prune: true

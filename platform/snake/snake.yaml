@@ -71,7 +71,7 @@ kind: Ingress
 metadata:
   name: snake-apps
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: demo-strip-snake@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: games-strip-snake@kubernetescrd
 spec:
   ingressClassName: traefik
   rules:

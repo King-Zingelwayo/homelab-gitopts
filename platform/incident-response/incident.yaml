@@ -56,7 +56,7 @@ kind: Ingress
 metadata:
   name: incident-response
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: demo-strip-incident@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: games-strip-incident@kubernetescrd
 spec:
   ingressClassName: traefik
   rules:

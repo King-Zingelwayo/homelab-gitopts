@@ -65,7 +65,7 @@ kind: Ingress
 metadata:
   name: territory
   annotations:
-    traefik.ingress.kubernetes.io/router.middlewares: demo-strip-territory@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: games-strip-territory@kubernetescrd
 spec:
   ingressClassName: traefik
   rules:
