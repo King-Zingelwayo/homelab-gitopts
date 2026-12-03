@@ -52,7 +52,7 @@ spec:
       volumes:
         - name: web
           configMap:
-            name: snake-web-complete
+            name: snake-web-v2
 ---
 apiVersion: v1
 kind: Service
